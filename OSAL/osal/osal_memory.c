@@ -67,28 +67,28 @@ typedef halDataAlign_t  osalMemHdr_t;
  */
 
 #if ( OSALMEM_GUARD )
-  static byte ready = 0;
+  static uint8_t ready = 0;
 #endif
 
 static osalMemHdr_t *ff1;  // First free block in the small-block bucket.
 static osalMemHdr_t *ff2;  // First free block after the small-block bucket.
 
 #if defined( EXTERNAL_RAM )
-  static byte  *theHeap = (byte *)EXT_RAM_BEG;
+  static uint8_t  *theHeap = (uint8_t *)EXT_RAM_BEG;
 #else
   // static halDataAlign_t  _theHeap[ MAXMEMHEAP / sizeof( halDataAlign_t ) ];
   // static __align(4) halDataAlign_t  _theHeap[ MAXMEMHEAP / sizeof( halDataAlign_t ) ];
   static __attribute__ ((aligned (32))) halDataAlign_t  _theHeap[ MAXMEMHEAP / sizeof( halDataAlign_t ) ];
   //根据实际使用的芯片设定内存对齐，__align(32)，非常重要！！！
-  static byte  *theHeap = (byte *)_theHeap;
+  static uint8_t  *theHeap = (uint8_t *)_theHeap;
 #endif
 
 #if OSALMEM_METRICS
-static uint16 blkMax;  // Max cnt of all blocks ever seen at once.
-static uint16 blkCnt;  // Current cnt of all blocks.
-static uint16 blkFree; // Current cnt of free blocks.
-static uint16 memAlo;  // Current total memory allocated.
-static uint16 memMax;  // Max total memory ever allocated at once.
+static uint16_t blkMax;  // Max cnt of all blocks ever seen at once.
+static uint16_t blkCnt;  // Current cnt of all blocks.
+static uint16_t blkFree; // Current cnt of free blocks.
+static uint16_t memAlo;  // Current total memory allocated.
+static uint16_t memMax;  // Max total memory ever allocated at once.
 #endif
 /*********************************************************************
  * LOCAL FUNCTIONS
@@ -183,12 +183,12 @@ void osal_mem_kick( void )
  *
  * @return  void * - pointer to the heap allocation; NULL if error or failure.
  */
-void *osal_mem_alloc(uint16 size )
+void *osal_mem_alloc(uint16_t size )
 {
   osalMemHdr_t  *prev;
   osalMemHdr_t  *hdr;
-  uint16  tmp;
-  byte coal = 0;
+  uint16_t  tmp;
+  uint8_t coal = 0;
 
   #if ( OSALMEM_GUARD )
   // Try to protect against premature use by HAL / OSAL.
@@ -208,7 +208,7 @@ void *osal_mem_alloc(uint16 size )
   }
   else if ( sizeof( halDataAlign_t ) != 1 )
   {
-    const byte mod = size % sizeof( halDataAlign_t );
+    const uint8_t mod = size % sizeof( halDataAlign_t );
 
     if ( mod != 0 )
     {
@@ -265,7 +265,7 @@ void *osal_mem_alloc(uint16 size )
       }
     }
 
-    hdr = (osalMemHdr_t *)((byte *)hdr + tmp);  //偏移至下一片内存区域
+    hdr = (osalMemHdr_t *)((uint8_t *)hdr + tmp);  //偏移至下一片内存区域
 
     tmp = *hdr;                 //读取该区域长度
     if ( tmp == 0 )
@@ -282,7 +282,7 @@ void *osal_mem_alloc(uint16 size )
     if ( tmp >= OSALMEM_MIN_BLKSZ )   //剩余空间大于最小需求空间，分割内存供下次申请
     {
       // Split the block before allocating it.
-      osalMemHdr_t *next = (osalMemHdr_t *)((byte *)hdr + size);  //偏移
+      osalMemHdr_t *next = (osalMemHdr_t *)((uint8_t *)hdr + size);  //偏移
       *next = tmp;                    //记录未使用区域剩余长度
       *hdr = (size | OSALMEM_IN_USE); //标志本次申请区域已被使用，并记录本次使用长度
 
@@ -371,7 +371,7 @@ void osal_mem_free( void *ptr )
  *
  * @return  Maximum number of blocks ever allocated at once.
  */
-uint16 osal_heap_block_max( void )
+uint16_t osal_heap_block_max( void )
 {
   return blkMax;
 }
@@ -379,13 +379,13 @@ uint16 osal_heap_block_max( void )
 /*********************************************************************
  * @fn      osal_heap_block_cnt
  *
- * @brief   Return the current number of blocks now allocated.
+ * @brief   Return current number of blocks now allocated.
  *
  * @param   none
  *
  * @return  Current number of blocks now allocated.
  */
-uint16 osal_heap_block_cnt( void )
+uint16_t osal_heap_block_cnt( void )
 {
   return blkCnt;
 }
@@ -393,13 +393,13 @@ uint16 osal_heap_block_cnt( void )
 /*********************************************************************
  * @fn      osal_heap_block_free
  *
- * @brief   Return the current number of free blocks.
+ * @brief   Return current number of free blocks.
  *
  * @param   none
  *
  * @return  Current number of free blocks.
  */
-uint16 osal_heap_block_free( void )
+uint16_t osal_heap_block_free( void )
 {
   return blkFree;
 }
@@ -407,13 +407,13 @@ uint16 osal_heap_block_free( void )
 /*********************************************************************
  * @fn      osal_heap_mem_used
  *
- * @brief   Return the current number of bytes allocated.
+ * @brief   Return current number of bytes allocated.
  *
  * @param   none
  *
  * @return  Current number of bytes allocated.
  */
-uint16 osal_heap_mem_used( void )
+uint16_t osal_heap_mem_used( void )
 {
   return memAlo;
 }
@@ -421,13 +421,13 @@ uint16 osal_heap_mem_used( void )
 /*********************************************************************
  * @fn      osal_heap_high_water
  *
- * @brief   Return the highest byte ever allocated in the heap.
+ * @brief   Return highest byte ever allocated in heap.
  *
  * @param   none
  *
  * @return  Highest number of bytes ever used by the stack.
  */
-uint16 osal_heap_high_water( void )
+uint16_t osal_heap_high_water( void )
 {
 #if ( OSALMEM_METRICS )
   return memMax;
@@ -437,9 +437,9 @@ uint16 osal_heap_high_water( void )
 }
 
 //返回内存使用率
-uint16 osal_heap_mem_usage_rate( void )
+uint16_t osal_heap_mem_usage_rate( void )
 {
-  return (uint16)(memAlo/(MAXMEMHEAP/100));
+  return (uint16_t)(memAlo/(MAXMEMHEAP/100));
 }
 
 #endif

@@ -22,13 +22,13 @@ typedef struct
 /*****************************************************************************/
 
 //任务ID声明
-extern uint8 Serial_TaskID;
+extern uint8_t Serial_TaskID;
 
 //任务初始化函数声明
-extern void Serial_Task_Init(uint8 task_id);
+extern void Serial_Task_Init(uint8_t task_id);
 
 //任务事件处理函数声明
-extern uint16 Serial_Task_EventProcess(uint8 task_id,uint16 task_event);
+extern uint16_t Serial_Task_EventProcess(uint8_t task_id,uint16_t task_event);
 
 extern void osal_printf(char *format, ...);		//打印通用串口数据
 

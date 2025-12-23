@@ -6,5 +6,7 @@
 extern void OSAL_TIMER_TICKINIT(void);
 extern void OSAL_TIMER_TICKSTART(void);
 extern void OSAL_TIMER_TICKSTOP(void);
+extern void OSAL_TIMER_TICKSET(uint16_t interval_ms);
+extern uint32_t OSAL_TIMER_GETELAPSED(void);
 
 #endif

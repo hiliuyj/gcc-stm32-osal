@@ -18,7 +18,7 @@ osal_msg_q_t osal_qHead;
  *
  * @return  ZSUCCESS
  */
-uint8 osal_init_system( void )
+uint8_t osal_init_system( void )
 {
   // Initialize the Memory Allocation System
   osal_mem_init();
@@ -53,8 +53,8 @@ uint8 osal_init_system( void )
  */
 void osal_start_system( void )
 {
-  uint16 events;
-  uint16 retEvents;
+  uint16_t events;
+  uint16_t retEvents;
 
   while(1)
   {
@@ -120,8 +120,8 @@ int osal_strlen( char *pString )
  */
 void *osal_memcpy( void *dst, const void *src, unsigned int len )
 {
-  uint8 *pDst;
-  const uint8 *pSrc;
+  uint8_t *pDst;
+  const uint8_t *pSrc;
 
   pSrc = src;
   pDst = dst;
@@ -151,8 +151,8 @@ void *osal_memcpy( void *dst, const void *src, unsigned int len )
  */
 void *osal_revmemcpy( void *dst, const void *src, unsigned int len )
 {
-  uint8 *pDst;
-  const uint8 *pSrc;
+  uint8_t *pDst;
+  const uint8_t *pSrc;
 
   pSrc = src;
   pSrc += (len-1);
@@ -178,7 +178,7 @@ void *osal_revmemcpy( void *dst, const void *src, unsigned int len )
  */
 void *osal_memdup( const void *src, unsigned int len )
 {
-  uint8 *pDst;
+  uint8_t *pDst;
 
   pDst = osal_mem_alloc( len );
   if ( pDst )
@@ -202,10 +202,10 @@ void *osal_memdup( const void *src, unsigned int len )
  *
  * @return  TRUE - same, FALSE - different
  */
-uint8 osal_memcmp( const void *src1, const void *src2, unsigned int len )
+uint8_t osal_memcmp( const void *src1, const void *src2, unsigned int len )
 {
-  const uint8 *pSrc1;
-  const uint8 *pSrc2;
+  const uint8_t *pSrc1;
+  const uint8_t *pSrc2;
 
   pSrc1 = src1;
   pSrc2 = src2;

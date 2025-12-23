@@ -16,13 +16,51 @@ void OSAL_TIMER_TICKINIT(void)
 //开启硬件定时器
 void OSAL_TIMER_TICKSTART(void )
 {
-
+	// HAL_ResumeTick();
+	SysTick->CTRL |=  SysTick_CTRL_ENABLE_Msk;
 }
 
 //关闭硬件定时器
 void OSAL_TIMER_TICKSTOP(void )
 {
+	// HAL_SuspendTick();
+	SysTick->CTRL &= ~SysTick_CTRL_ENABLE_Msk;
+}
 
+//动态设置硬件定时器间隔
+void OSAL_TIMER_TICKSET(uint16_t interval_ms)
+{
+    // 禁用SysTick
+    SysTick->CTRL &= ~SysTick_CTRL_ENABLE_Msk;
+    
+    // 设置新的重装载值
+    if (interval_ms > 0)
+    {
+        SysTick->LOAD = (uint32_t)((SystemCoreClock / 1000) * interval_ms) - 1;
+        SysTick->VAL = 0;
+        
+        // 重新启用SysTick
+        SysTick->CTRL |= SysTick_CTRL_ENABLE_Msk;
+    }
+}
+
+//获取硬件定时器已经过的时间（毫秒）
+uint32_t OSAL_TIMER_GETELAPSED(void)
+{
+    extern uint8_t timerActive;
+    
+    if (!timerActive) {
+        return 0;
+    }
+    
+    uint32_t current_val = SysTick->VAL;
+    uint32_t load_val = SysTick->LOAD;
+    
+    // 计算已经过的时间（毫秒）
+    uint32_t elapsed_ticks = load_val - current_val;
+    uint32_t elapsed_ms = (elapsed_ticks * 1000) / SystemCoreClock;
+    
+    return elapsed_ms;
 }
 
 //此处添加硬件定时器中断溢出函数，并调用系统时钟更新函数osal_update_timers()

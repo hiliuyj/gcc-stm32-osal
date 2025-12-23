@@ -3,6 +3,7 @@
 
 //此处添加实际使用芯片的对应头文件
 #include "stm32f10x.h"
+#include <stdint.h>  // 添加标准C99头文件
 
 #define ZSUCCESS                  1
 #define INVALID_TASK              2
@@ -17,18 +18,17 @@ typedef unsigned char       BOOL;
 //芯片硬件字长
 typedef unsigned int        halDataAlign_t;
 
-// Unsigned numbers
-typedef unsigned char       uint8;
-typedef unsigned char       byte;
-typedef unsigned short      uint16;
-typedef unsigned short      int16U;
-typedef unsigned int        uint32;
-typedef unsigned int        int32U;
+// 移除了byte类型定义，统一使用标准uint8_t类型
 
-// Signed numbers
-typedef signed char         int8;
-typedef signed short        int16;
-typedef signed int          int32;
+// 移除了以下自定义数据类型定义，使用标准C99类型：
+// typedef unsigned char       uint8;    // 改为 uint8_t
+// typedef unsigned short      uint16;   // 改为 uint16_t
+// typedef unsigned int        uint32;   // 改为 uint32_t
+// typedef unsigned short      int16U;   // 改为 uint16_t
+// typedef unsigned int        int32U;   // 改为 uint32_t
+// typedef signed char         int8;     // 改为 int8_t
+// typedef signed short        int16;    // 改为 int16_t
+// typedef signed int          int32;    // 改为 int32_t
 
 #ifndef FALSE
   #define FALSE       0
@@ -72,8 +72,10 @@ typedef signed int          int32;
 
 //#define CLI()         __set_PRIMASK(1)              // Disable Interrupts
 //#define SEI()         __set_PRIMASK(0)              // Enable Interrupts
-#define CLI()         ;              // Disable Interrupts
-#define SEI()         ;              // Enable Interrupts
+// #define CLI()         ;              // Disable Interrupts
+// #define SEI()         ;              // Enable Interrupts
+#define CLI()         __disable_irq()      // 关中断
+#define SEI()         __enable_irq()       // 开中断
 
 #define HAL_ENABLE_INTERRUPTS()         SEI()       // Enable Interrupts
 #define HAL_DISABLE_INTERRUPTS()        CLI()       // Disable Interrupts

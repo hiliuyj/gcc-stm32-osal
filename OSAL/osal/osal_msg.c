@@ -20,7 +20,7 @@
  * @param   uint8 len  - wanted buffer length
  * @return  pointer to allocated buffer or NULL if allocation failed.
  */
-uint8 * osal_msg_allocate( uint16 len )
+uint8_t * osal_msg_allocate( uint16_t len )
 {
   osal_msg_hdr_t *hdr;
 
@@ -33,7 +33,7 @@ uint8 * osal_msg_allocate( uint16 len )
     hdr->next = NULL;
     hdr->len = len;
     hdr->dest_id = TASK_NO_TASK;
-    return ( (uint8 *) (hdr + 1) );
+    return ( (uint8_t *) (hdr + 1) );
   }
   else
     return ( NULL );
@@ -53,9 +53,9 @@ uint8 * osal_msg_allocate( uint16 len )
  *
  * @return  SUCCESS, INVALID_MSG_POINTER
  */
-uint8 osal_msg_deallocate( uint8 *msg_ptr )
+uint8_t osal_msg_deallocate( uint8_t *msg_ptr )
 {
-  uint8 *x;
+  uint8_t *x;
 
   if ( msg_ptr == NULL )
     return ( INVALID_MSG_POINTER );
@@ -64,7 +64,7 @@ uint8 osal_msg_deallocate( uint8 *msg_ptr )
   if ( OSAL_MSG_ID( msg_ptr ) != TASK_NO_TASK )
     return ( MSG_BUFFER_NOT_AVAIL );
 
-  x = (uint8 *)((uint8 *)msg_ptr - sizeof( osal_msg_hdr_t ));
+  x = (uint8_t *)((uint8_t *)msg_ptr - sizeof( osal_msg_hdr_t ));
 
   osal_mem_free( (void *)x );
 
@@ -78,8 +78,8 @@ uint8 osal_msg_deallocate( uint8 *msg_ptr )
  *
  *    This function is called by a task to send a command message to
  *    another task or processing element.  The sending_task field must
- *    refer to a valid task, since the task ID will be used
- *    for the response message.  This function will also set a message
+ *    refer to a valid task, since, task ID will be used
+ *    for response message.  This function will also set a message
  *    ready event in the destination tasks event list.
  *
  *
@@ -89,7 +89,7 @@ uint8 osal_msg_deallocate( uint8 *msg_ptr )
  *
  * @return  SUCCESS, INVALID_TASK, INVALID_MSG_POINTER
  */
-uint8 osal_msg_send( uint8 destination_task, uint8 *msg_ptr )
+uint8_t osal_msg_send( uint8_t destination_task, uint8_t *msg_ptr )
 {
   if ( msg_ptr == NULL )
     return ( INVALID_MSG_POINTER );
@@ -132,7 +132,7 @@ uint8 osal_msg_send( uint8 destination_task, uint8 *msg_ptr )
  *
  * @return  *uint8 - message information or NULL if no message
  */
-uint8 *osal_msg_receive( uint8 task_id )
+uint8_t *osal_msg_receive( uint8_t task_id )
 {
   osal_msg_hdr_t *listHdr;
   osal_msg_hdr_t *prevHdr = NULL;
@@ -190,7 +190,7 @@ uint8 *osal_msg_receive( uint8 task_id )
   // Release interrupts
   HAL_EXIT_CRITICAL_SECTION();
 
-  return ( (uint8*) foundHdr );
+  return ( (uint8_t*) foundHdr );
 }
 
 /**************************************************************************************************
@@ -211,7 +211,7 @@ uint8 *osal_msg_receive( uint8 task_id )
  * @return      NULL if no match, otherwise an in place pointer to the matching OSAL message.
  **************************************************************************************************
  */
-osal_event_hdr_t *osal_msg_find(uint8 task_id, uint8 event)
+osal_event_hdr_t *osal_msg_find(uint8_t task_id, uint8_t event)
 {
   osal_msg_hdr_t *pHdr;
   
@@ -385,10 +385,10 @@ void osal_msg_extract( osal_msg_q_t *q_ptr, void *msg_ptr, void *prev_ptr )
  *
  * @return  TRUE if message was enqueued, FALSE otherwise
  */
-uint8 osal_msg_enqueue_max( osal_msg_q_t *q_ptr, void *msg_ptr, uint8 max )
+uint8_t osal_msg_enqueue_max( osal_msg_q_t *q_ptr, void *msg_ptr, uint8_t max )
 {
   void *list;
-  uint8 ret = FALSE;
+  uint8_t ret = FALSE;
   
   // Hold off interrupts
   HAL_ENTER_CRITICAL_SECTION();

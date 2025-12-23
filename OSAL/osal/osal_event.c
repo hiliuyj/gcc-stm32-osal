@@ -4,8 +4,8 @@
 OsalTadkREC_t *TaskHead;
 OsalTadkREC_t *TaskActive;
 
-uint8 Task_id;				//任务ID统计
-uint8 tasksCnt;				//任务数量统计
+uint8_t Task_id;				//任务ID统计
+uint8_t tasksCnt;				//任务数量统计
 
 /*********************************************************************
  * @fn      osal_set_event
@@ -20,7 +20,7 @@ uint8 tasksCnt;				//任务数量统计
  *
  * @return  ZSUCCESS, INVALID_TASK
  */
-uint8 osal_set_event( byte task_id, uint16 event_flag )
+uint8_t osal_set_event( uint8_t task_id, uint16_t event_flag )
 {
   	OsalTadkREC_t *srchTask;
 
@@ -53,7 +53,7 @@ uint8 osal_set_event( byte task_id, uint16 event_flag )
  *
  * @return  SUCCESS, INVALID_TASK
  */
-uint8 osal_clear_event( uint8 task_id, uint16 event_flag )
+uint8_t osal_clear_event( uint8_t task_id, uint16_t event_flag )
 {
   	OsalTadkREC_t *srchTask;
 
@@ -121,7 +121,7 @@ void osal_Task_init(void)
  */
 void  osal_add_Task(pTaskInitFn pfnInit,
                   	pTaskEventHandlerFn pfnEventProcessor,
-                  	uint8 taskPriority)
+                  	uint8_t taskPriority)
 {
 	OsalTadkREC_t  *TaskNew;
 	OsalTadkREC_t  *TaskSech;
@@ -202,7 +202,7 @@ OsalTadkREC_t *osalNextActiveTask( void )
  * @return  pointer to the found task, NULL if not found
  */
 
-OsalTadkREC_t *osalFindTask( uint8 taskID )
+OsalTadkREC_t *osalFindTask( uint8_t taskID )
 {
 	OsalTadkREC_t *TaskSech;
 	TaskSech = TaskHead;
