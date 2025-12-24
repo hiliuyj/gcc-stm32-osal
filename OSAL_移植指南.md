@@ -111,10 +111,14 @@ typedef signed int          int32;
  */
 void OSAL_TIMER_TICKINIT(void)
 {
-    // 原始SysTick配置（已废弃）
-    // SysTick_Config(SystemCoreClock / 1000);
+    // 当前实现：使用SysTick配置（推荐）
+    SysTick_Config(SystemCoreClock / 1000);
     
-    // 新定时器机制示例1：使用通用定时器（推荐）
+    // 注意：基于24位SysTick计数器，最大定时间隔受限制
+    // 72MHz系统时钟下最大间隔约233ms
+    // 系统会自动使用动态间隔调整机制来处理更长的定时器
+    
+    // 新定时器机制示例1：使用通用定时器（如果需要更长时间间隔）
     Timer_Config timer_cfg;
     timer_cfg.timer_id = TIMER2;
     timer_cfg.prescaler = SystemClock / 1000000 - 1;  // 1MHz基准时钟
@@ -144,17 +148,18 @@ void OSAL_TIMER_TICKINIT(void)
  */
 void OSAL_TIMER_TICKSTART(void)
 {
+    // 当前实现：使用SysTick直接控制
+    SysTick->CTRL |= SysTick_CTRL_ENABLE_Msk;
+    
     // 新定时器机制示例1：使用通用定时器
-    Timer_Start(TIMER2);
+    // Timer_Start(TIMER2);
     
     // 新定时器机制示例2：使用专用硬件定时器
-    HWTimer_Start(HW_TIMER1);
+    // HWTimer_Start(HW_TIMER1);
     
     // 新定时器机制示例3：使用改进的SysTick（如果芯片支持）
     // EnhancedSysTick_Enable();
-    
-    // 注意：移除了原始的SysTick直接操作方式
-    // SysTick->CTRL |= SysTick_CTRL_ENABLE_Msk;  // 已废弃
+ 
 }
 
 /**
@@ -162,24 +167,82 @@ void OSAL_TIMER_TICKSTART(void)
  */
 void OSAL_TIMER_TICKSTOP(void)
 {
+    // 当前实现：使用SysTick直接控制
+    SysTick->CTRL &= ~SysTick_CTRL_ENABLE_Msk;
+    
     // 新定时器机制示例1：使用通用定时器
-    Timer_Stop(TIMER2);
+    // Timer_Stop(TIMER2);
     
     // 新定时器机制示例2：使用专用硬件定时器
-    HWTimer_Stop(HW_TIMER1);
+    // HWTimer_Stop(HW_TIMER1);
     
     // 新定时器机制示例3：使用改进的SysTick（如果芯片支持）
     // EnhancedSysTick_Disable();
+}
+
+/**
+ * @brief 动态设置硬件定时器间隔（新增功能）
+ * @param interval_ms 定时间隔（毫秒）
+ * @return 实际设置的间隔值
+ */
+uint16_t OSAL_TIMER_TICKSET(uint16_t interval_ms)
+{
+    // 禁用SysTick
+    uint32_t s0 = SysTick->CTRL;
+    SysTick->CTRL &= ~SysTick_CTRL_ENABLE_Msk;
+
+    // 限制间隔在合理范围内
+    if (interval_ms < TIMER_MIN_INTERVAL)
+        interval_ms = TIMER_MIN_INTERVAL;
+    else if (interval_ms > TIMER_MAX_INTERVAL)
+        interval_ms = TIMER_MAX_INTERVAL;
+
+    // 设置新的重装载值
+    SysTick->LOAD = (uint32_t)((SystemCoreClock / 1000) * interval_ms) - 1;
+    SysTick->VAL = 0;
     
-    // 注意：移除了原始的SysTick直接操作方式
-    // SysTick->CTRL &= ~SysTick_CTRL_ENABLE_Msk;  // 已废弃
+    // 重新启用SysTick
+    SysTick->CTRL |= (SysTick_CTRL_ENABLE_Msk & s0);
+
+    return interval_ms;
+}
+
+/**
+ * @brief 获取硬件定时器已经过的时间（新增功能）
+ * @return 已经过的时间（毫秒）
+ */
+uint32_t OSAL_TIMER_GETELAPSED(void)
+{
+    extern uint8_t timerActive;
+    
+    if (!timerActive) {
+        return 0;
+    }
+    
+    uint32_t current_val = SysTick->VAL;
+    uint32_t load_val = SysTick->LOAD;
+    
+    // 计算已经过的时间（毫秒）
+    uint32_t elapsed_ticks = load_val - current_val;
+    uint32_t elapsed_ms = (elapsed_ticks * 1000) / SystemCoreClock;
+    
+    return elapsed_ms;
 }
 ```
 
 #### 2.3 定时器中断服务函数
 ```c
 /**
- * @brief 定时器中断处理函数 - 使用通用定时器
+ * @brief SysTick中断处理函数（当前实现）
+ */
+void SysTick_Handler(void)
+{
+    osal_update_timers();      // 调用OSAL系统时钟更新
+    // SysTick中断标志会自动清除
+}
+
+/**
+ * @brief 定时器中断处理函数 - 使用通用定时器（可选实现）
  */
 void Timer2_IRQHandler(void)
 {
@@ -188,7 +251,7 @@ void Timer2_IRQHandler(void)
 }
 
 /**
- * @brief 定时器中断处理函数 - 使用专用硬件定时器
+ * @brief 定时器中断处理函数 - 使用专用硬件定时器（可选实现）
  */
 void HW_TIMER1_IRQHandler(void)
 {
@@ -204,14 +267,7 @@ void EnhancedSysTick_Handler(void)
     osal_update_timers();          // 调用OSAL系统时钟更新
     EnhancedSysTick_ClearFlag();   // 清除中断标志
 }
-
-// 注意：原始的SysTick_Handler已被废弃
-// void SysTick_Handler(void)  // 已废弃
-// {
-//     osal_update_timers();
-//     // SysTick->CTRL &= ~SysTick_CTRL_COUNTFLAG_Msk;  // 已废弃
-// }
-```
+``
 
 ### 第三步：修改内存管理配置
 

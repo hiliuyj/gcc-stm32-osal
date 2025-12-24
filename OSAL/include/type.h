@@ -81,7 +81,10 @@ typedef unsigned int        halDataAlign_t;
 #define HAL_DISABLE_INTERRUPTS()        CLI()       // Disable Interrupts
 #define HAL_INTERRUPTS_ARE_ENABLED()    SEI()       // Enable Interrupts
 
-#define HAL_ENTER_CRITICAL_SECTION()    CLI()
-#define HAL_EXIT_CRITICAL_SECTION()     SEI()
+extern void  enter_critical(void) ;
+extern void exit_critical(void )  ;
+
+#define HAL_ENTER_CRITICAL_SECTION()  enter_critical()
+#define HAL_EXIT_CRITICAL_SECTION()  exit_critical()
 
 #endif

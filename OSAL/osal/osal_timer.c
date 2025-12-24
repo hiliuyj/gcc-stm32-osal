@@ -23,14 +23,6 @@
  * TYPEDEFS
  */
 
-typedef struct
-{
-  void   *next;
-  uint16_t timeout;           //定时时间，每过一个系统时钟会自减
-  uint16_t event_flag;        //定时事件，定时时间减完产生任务事件
-  uint8_t  task_id;           //响应的任务ID
-  uint16_t reloadTimeout;     //重装定时时间
-} osalTimerRec_t;           //任务定时器，链表结构
 
 /*********************************************************************
  * GLOBAL VARIABLES
@@ -143,66 +135,62 @@ void osal_set_next_timer_interrupt(void)
   if ( nextTimeout == 0 )
   {
     // No active timers, stop the hardware timer
-    if ( timerActive )
-    {
       osal_timer_activate( FALSE );
-    }
+
     last_configured_interval = 0;
   }
   else
   {
-    // Limit the interval to reasonable bounds
-    if ( nextTimeout < TIMER_MIN_INTERVAL )
-      nextTimeout = TIMER_MIN_INTERVAL;
-    else if ( nextTimeout > TIMER_MAX_INTERVAL )
-      nextTimeout = TIMER_MAX_INTERVAL;
-
     // Set the dynamic timer interval
-    OSAL_TIMER_TICKSET( nextTimeout );
+    nextTimeout = OSAL_TIMER_TICKSET( nextTimeout );
     last_configured_interval = nextTimeout;
 
     // Make sure timer is active
-    if ( !timerActive )
-    {
       osal_timer_activate( TRUE );
-    }
   }
+}
+/*
+ * 调整 所有现有定时器的timeout
+ */
+void osalAdjustTimers(uint32_t elapsed_time)
+{
+	osalTimerRec_t *srchTimer;
+
+	// 调整所有现有定时器的timeout
+	srchTimer = timerHead;
+	while (srchTimer != NULL)
+	{
+		if (srchTimer->timeout > elapsed_time)
+		{
+			srchTimer->timeout = srchTimer->timeout - elapsed_time;
+		}
+		else
+		{
+			srchTimer->timeout = 0;
+		}
+		srchTimer = srchTimer->next;
+	}
+
+	// 更新系统时钟
+	osal_systemClock += elapsed_time;
 }
 
-/*********************************************************************
- * @fn      osalAdjustTimersAndAdd
- *
- * @brief   Adjust all existing timers and add new timer (synchronization logic).
- *
- * @param   task_id, event_flag, timeout, elapsed_time
- *
- * @return  osalTimerRec_t *
- */
-osalTimerRec_t *osalAdjustTimersAndAdd( uint8_t task_id, uint16_t event_flag, uint16_t timeout_value, uint32_t elapsed_time )
-{
-  osalTimerRec_t *srchTimer;
-  
-  // 调整所有现有定时器的timeout
-  srchTimer = timerHead;
-  while ( srchTimer != NULL )
-  {
-    if ( srchTimer->timeout > elapsed_time )
-    {
-      srchTimer->timeout = srchTimer->timeout - elapsed_time;
-    }
-    else
-    {
-      srchTimer->timeout = 0;
-    }
-    srchTimer = srchTimer->next;
-  }
-  
-  // 更新系统时钟
-  osal_systemClock += elapsed_time;
-  
-  // 添加新定时器（此时所有定时器都是相对于当前时间的）
-  return osalAddTimer( task_id, event_flag, timeout_value );
-}
+///*********************************************************************
+// * @fn      osalAdjustTimersAndAdd
+// *
+// * @brief   Adjust all existing timers and add new timer (synchronization logic).
+// *
+// * @param   task_id, event_flag, timeout, elapsed_time
+// *
+// * @return  osalTimerRec_t *
+// */
+//osalTimerRec_t *osalAdjustTimersAndAdd( uint8_t task_id, uint16_t event_flag, uint16_t timeout_value, uint32_t elapsed_time )
+//{
+//	osal_AdjustTimers(  elapsed_time);
+//
+//  // 添加新定时器（此时所有定时器都是相对于当前时间的）
+//  return osalAddTimer( task_id, event_flag, timeout_value );
+//}
 
 /*********************************************************************
  * @fn      osalAddTimer
@@ -335,32 +323,40 @@ void osalDeleteTimer( osalTimerRec_t *rmTimer )
  */
 void osal_timer_activate( uint8_t turn_on )
 {
-  osal_timer_hw_setup( turn_on );
-  timerActive = turn_on;
+	// osal_timer_hw_setup( turn_on );
+	if (turn_on)
+	{
+		OSAL_TIMER_TICKSTART();
+	}
+	else
+	{
+		OSAL_TIMER_TICKSTOP();
+	}
+	timerActive = turn_on;
 }
 
-/*********************************************************************
- * @fn      osal_timer_hw_setup
- *
- * @brief
- *
- *   Setup the timer hardware.
- *
- * @param  uint8_t turn_on
- *
- * @return  void
- */
-void osal_timer_hw_setup( uint8_t turn_on )
-{
-  if (turn_on)
-  {
-    OSAL_TIMER_TICKSTART( ) ;
-  }
-  else
-  {
-    OSAL_TIMER_TICKSTOP( );
-  }
-}
+///*********************************************************************
+// * @fn      osal_timer_hw_setup
+// *
+// * @brief
+// *
+// *   Setup the timer hardware.
+// *
+// * @param  uint8_t turn_on
+// *
+// * @return  void
+// */
+//void osal_timer_hw_setup( uint8_t turn_on )
+//{
+//  if (turn_on)
+//  {
+//    OSAL_TIMER_TICKSTART( ) ;
+//  }
+//  else
+//  {
+//    OSAL_TIMER_TICKSTOP( );
+//  }
+//}
 /*********************************************************************
  * @fn      osal_start_timerEx
  *
@@ -373,37 +369,75 @@ void osal_timer_hw_setup( uint8_t turn_on )
  * @param   uint16_t event_id - event to be notified with
  * @param   UNINT16 timeout_value - in milliseconds.
  *
- * @return  SUCCESS, or NO_TIMER_AVAIL.
+ * @return
+ * 		定时器指针,
+ * 		1, 		立即触发事件，但没有创建定时器
+ * 		NULL	，创建定时器失败
  */
-uint8_t osal_start_timerEx( uint8_t taskID, uint16_t event_id, uint16_t timeout_value )
+osalTimerRec_t * osal_start_timerEx( uint8_t taskID, uint16_t event_id, uint16_t timeout_value )
 {
-  osalTimerRec_t *newTimer;
+	osalTimerRec_t *newTimer;
 
-  HAL_ENTER_CRITICAL_SECTION(); // Hold off interrupts.
+	if (timeout_value == 0)
+	{
+		// 立即触发事件
+		osal_set_event(taskID, event_id);
+		return  (osalTimerRec_t *)1;
+	}
 
-  // 统一处理：获取已过时间并同步所有定时器
-  uint32_t elapsed_time = OSAL_TIMER_GETELAPSED();
-  
-  if (elapsed_time > 0)
-  {
-    // 停止硬件定时器
-    OSAL_TIMER_TICKSTOP();
-    
-    // 调整所有现有定时器并添加新定时器
-    newTimer = osalAdjustTimersAndAdd( taskID, event_id, timeout_value, elapsed_time );
-  }
-  else
-  {
-    // 没有时间流逝，直接添加定时器
-    newTimer = osalAddTimer( taskID, event_id, timeout_value );
-  }
+	HAL_ENTER_CRITICAL_SECTION(); // Hold off interrupts.
 
-  // 重新计算并设置下一个硬件中断间隔
-  osal_set_next_timer_interrupt();
+	if (timerActive)
+	{
+		//  获取已过时间并同步所有定时器
+		uint32_t elapsed_time = OSAL_TIMER_GETELAPSED();
 
-  HAL_EXIT_CRITICAL_SECTION(); // Re-enable interrupts.
+		if (timeout_value + elapsed_time < last_configured_interval)
+		{
+			// 停止硬件定时器
+			OSAL_TIMER_TICKSTOP();
+#if 0
+			{	// 方案1 调整所有现有定时器并添加新定时器
+				osalAdjustTimers(elapsed_time);
 
-  return ( (newTimer != NULL) ? SUCCESS : NO_TIMER_AVAIL );
+				// 添加新定时器（此时所有定时器都是相对于当前时间的）
+				newTimer = osalAddTimer(taskID, event_id, timeout_value);
+
+				// 重新计算并设置下一个硬件中断间隔
+				osal_set_next_timer_interrupt();
+			}
+#else
+			{ // 方案2 不调整所有定时器
+				newTimer = osalAddTimer(taskID, event_id, timeout_value + elapsed_time);
+				if (newTimer)
+				{
+					last_configured_interval = OSAL_TIMER_TICKSET(timeout_value) + elapsed_time;
+				}
+			}
+#endif
+
+		}
+		else
+		{
+			newTimer = osalAddTimer(taskID, event_id, timeout_value + elapsed_time);
+		}
+		osal_timer_activate( TRUE);
+	}
+	else
+	{
+		// 定时器未运行，直接添加定时器
+		newTimer = osalAddTimer(taskID, event_id, timeout_value);
+		if (newTimer)
+		{
+			last_configured_interval = OSAL_TIMER_TICKSET(timeout_value);
+			osal_timer_activate( TRUE);
+		}
+	}
+
+
+	HAL_EXIT_CRITICAL_SECTION(); // Re-enable interrupts.
+
+	return  newTimer  ;
 }
 
 /*********************************************************************
@@ -419,43 +453,26 @@ uint8_t osal_start_timerEx( uint8_t taskID, uint16_t event_id, uint16_t timeout_
  * @param   uint16_t event_id - event to be notified with
  * @param   UNINT16 timeout_value - in milliseconds.
  *
- * @return  SUCCESS, or NO_TIMER_AVAIL.
+  * @return
+ * 		定时器指针,
+ * 		1, 		立即触发事件，但没有创建定时器
+ * 		NULL	，创建定时器失败
  */
-uint8_t osal_start_reload_timer( uint8_t taskID, uint16_t event_id, uint16_t timeout_value )
+osalTimerRec_t * osal_start_reload_timer( uint8_t taskID, uint16_t event_id, uint16_t timeout_value )
 {
-  osalTimerRec_t *newTimer;
+	HAL_ENTER_CRITICAL_SECTION(); // Hold off interrupts.
 
-  HAL_ENTER_CRITICAL_SECTION(); // Hold off interrupts.
+  osalTimerRec_t *newTimer =   osal_start_timerEx(  taskID,  event_id,  timeout_value );
 
-  // 统一处理：获取已过时间并同步所有定时器
-  uint32_t elapsed_time = OSAL_TIMER_GETELAPSED();
-  
-  if (elapsed_time > 0)
+  if( newTimer && (newTimer != (osalTimerRec_t *)1) )
   {
-    // 停止硬件定时器
-    OSAL_TIMER_TICKSTOP();
-    
-    // 调整所有现有定时器并添加新定时器
-    newTimer = osalAdjustTimersAndAdd( taskID, event_id, timeout_value, elapsed_time );
+	// Load the reload timeout value
+	newTimer->reloadTimeout = timeout_value;
   }
-  else
-  {
-    // 没有时间流逝，直接添加定时器
-    newTimer = osalAddTimer( taskID, event_id, timeout_value );
-  }
-  
-  if ( newTimer )
-  {
-    // Load the reload timeout value
-    newTimer->reloadTimeout = timeout_value;
-  }
-
-  // 重新计算并设置下一个硬件中断间隔
-  osal_set_next_timer_interrupt();
 
   HAL_EXIT_CRITICAL_SECTION(); // Re-enable interrupts.
 
-  return ( (newTimer != NULL) ? SUCCESS : NO_TIMER_AVAIL );
+  return  newTimer  ;
 }
 
 /*********************************************************************
@@ -563,7 +580,7 @@ void osalTimerUpdate( uint16_t updateTime )
 {
   osalTimerRec_t *srchTimer;
   osalTimerRec_t *prevTimer;
-  uint8_t needReschedule = FALSE;
+  // uint8_t needReschedule = FALSE;
 
   HAL_ENTER_CRITICAL_SECTION(); // Hold off interrupts.
   // Update the system time
@@ -601,7 +618,7 @@ void osalTimerUpdate( uint16_t updateTime )
         
         // Reload the timer timeout value
         srchTimer->timeout = srchTimer->reloadTimeout;
-        needReschedule = TRUE;
+        // needReschedule = TRUE;
       }
       
       // When timeout or delete (event_flag == 0)
@@ -618,7 +635,7 @@ void osalTimerUpdate( uint16_t updateTime )
 
         // Next
         srchTimer = srchTimer->next;
-        needReschedule = TRUE;
+        // needReschedule = TRUE;
       }
       else
       {
@@ -640,18 +657,14 @@ void osalTimerUpdate( uint16_t updateTime )
     }
 
     // Set the next timer interrupt
-    if ( needReschedule )
+    // if ( needReschedule )
     {
       osal_set_next_timer_interrupt();
     }
   }
   else
   {
-    // No timers left, stop the hardware timer
-    if ( timerActive )
-    {
       osal_timer_activate( FALSE );
-    }
   }
 }
 
@@ -679,7 +692,7 @@ uint32_t osal_GetSystemClock( void )
  *
  * @return  none
  */
-//在每次系统定时溢出时调用一次，更新计时器
+// 更新计时器
 void osal_update_timers( void )
 {
   // 中断发生时，使用上一次配置的时间间隔进行更新

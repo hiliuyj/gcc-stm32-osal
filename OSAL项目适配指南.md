@@ -550,7 +550,7 @@ void SomeTask_EventProcess(uint8 task_id, uint16 task_event)
 #define TEMP_BUFFER_SIZE       512     // 临时缓冲区
 #define RESERVE_SIZE           1024    // 预留空间
 
-// 新增：定时器相关内存估算
+// 新增：定时器相关内存估算（基于当前实现）
 #define TIMER_CONTROL_SIZE     256     // 定时器控制结构体内存
 #define TIMER_CALIBRATION_SIZE 128     // 定时器校准缓冲区
 #define PRECISION_COMPENSATION_SIZE 64  // 精度补偿算法内存
@@ -558,9 +558,13 @@ void SomeTask_EventProcess(uint8 task_id, uint16 task_event)
 // 动态定时器内存估算（基于新定时器机制）
 #define DYNAMIC_TIMER_MEMORY (osal_timer_num_active() * sizeof(osalTimerRec_t) + TIMER_CALIBRATION_SIZE)
 
+// 新增：动态定时器间隔调整内存
+#define DYNAMIC_INTERVAL_SIZE  64      // 动态间隔计算缓冲区
+#define ELAPSED_TIME_BUFFER   32       // 已过时间计算缓冲区
+
 // 总内存池大小计算
 #define BASE_HEAP_SIZE        (MAX_TASKS * TASK_STACK_SIZE + MESSAGE_QUEUE_SIZE + TEMP_BUFFER_SIZE + RESERVE_SIZE)
-#define ENHANCED_HEAP_SIZE   (BASE_HEAP_SIZE + TIMER_CONTROL_SIZE + PRECISION_COMPENSATION_SIZE + DYNAMIC_TIMER_MEMORY)
+#define ENHANCED_HEAP_SIZE   (BASE_HEAP_SIZE + TIMER_CONTROL_SIZE + PRECISION_COMPENSATION_SIZE + DYNAMIC_TIMER_MEMORY + DYNAMIC_INTERVAL_SIZE + ELAPSED_TIME_BUFFER)
 
 // 根据项目类型选择合适的内存池大小
 #ifdef PROJECT_TYPE_IOT
@@ -641,32 +645,88 @@ void ConfigureProjectMemory(void)
     // 1. 基础内存配置
     #define PROJECT_BASE_MEMORY    4096   // 4KB基础内存
     
-    // 2. 根据定时器需求调整
+    // 2. 根据定时器需求调整（基于新定时器机制）
     uint8 timer_count = osal_timer_num_active();
     uint32_t timer_memory = timer_count * 64;  // 每个定时器64字节
     
-    // 3. 根据精度要求调整
+    // 3. 新增：动态定时器间隔调整内存
+    uint32_t dynamic_interval_memory = 64;      // 动态间隔计算缓冲区
+    uint32_t elapsed_time_memory = 32;           // 已过时间计算缓冲区
+    
+    // 4. 根据精度要求调整
     #ifdef HIGH_PRECISION_TIMING
         uint32_t precision_memory = 512;     // 高精度定时器需要额外内存
+        uint32_t calibration_memory = 256;   // 定时器校准缓冲区
     #else
         uint32_t precision_memory = 128;     // 普通精度定时器内存
+        uint32_t calibration_memory = 64;    // 基础校准内存
     #endif
     
-    // 4. 根据项目复杂度调整
+    // 5. 根据项目复杂度调整
     #ifdef COMPLEX_PROJECT
         uint32_t complexity_memory = 1024;   // 复杂项目需要更多内存
     #else
         uint32_t complexity_memory = 256;    // 简单项目内存需求较少
     #endif
     
-    // 5. 计算最终内存池大小
-    uint32_t total_memory = PROJECT_BASE_MEMORY + timer_memory + precision_memory + complexity_memory;
+    // 6. 新增：定时器间隔限制考虑
+    #ifdef TIMER_INTERVAL_LIMITATION
+        uint32_t interval_limit_memory = 128; // 间隔限制处理内存
+    #else
+        uint32_t interval_limit_memory = 0;
+    #endif
     
-    // 6. 应用内存配置
+    // 7. 计算最终内存池大小
+    uint32_t total_memory = PROJECT_BASE_MEMORY + timer_memory + precision_memory + 
+                          complexity_memory + calibration_memory + dynamic_interval_memory + 
+                          elapsed_time_memory + interval_limit_memory;
+    
+    // 8. 应用内存配置
     ConfigureHeapSize(total_memory);
     
-    // 7. 启用内存监控
+    // 9. 启用内存监控
     EnableMemoryMonitoring(true);
+    
+    // 10. 新增：定时器内存优化
+    OptimizeTimerMemory();
+}
+
+// 新增：基于当前实现的定时器内存配置
+void ConfigureTimerMemory_Current(void)
+{
+    // 基于当前SysTick实现的内存配置
+    #define SYSTICK_TIMER_MEMORY    128     // SysTick定时器控制内存
+    #define DYNAMIC_INTERVAL_MEMORY 64      // OSAL_TIMER_TICKSET函数内存
+    #define ELAPSED_TIME_MEMORY     32      // OSAL_TIMER_GETELAPSED函数内存
+    #define TIMER_LIMIT_MEMORY      32      // 定时器间隔限制处理内存
+    
+    uint32_t timer_specific_memory = SYSTICK_TIMER_MEMORY + DYNAMIC_INTERVAL_MEMORY + 
+                                   ELAPSED_TIME_MEMORY + TIMER_LIMIT_MEMORY;
+    
+    // 应用定时器特定内存配置
+    ApplyTimerMemoryConfiguration(timer_specific_memory);
+}
+
+// 新增：定时器内存使用情况监控
+void MonitorTimerMemoryUsage(void)
+{
+    uint32_t timer_count = osal_timer_num_active();
+    uint32_t timer_memory_usage = timer_count * sizeof(osalTimerRec_t);
+    uint32_t total_heap_usage = osal_mem_get_usage();
+    
+    // 计算定时器内存占比
+    float timer_memory_percentage = (float)timer_memory_usage / total_heap_usage * 100.0f;
+    
+    if (timer_memory_percentage > 20.0f) {
+        LogWarning("Timer memory usage high: %.1f%% (%d/%d bytes)", 
+                   timer_memory_percentage, timer_memory_usage, total_heap_usage);
+        
+        // 触发内存优化
+        OptimizeTimerMemory();
+    }
+    
+    LogInfo("Timer memory usage: %d timers, %d bytes (%.1f%%)", 
+            timer_count, timer_memory_usage, timer_memory_percentage);
 }
 ```
 

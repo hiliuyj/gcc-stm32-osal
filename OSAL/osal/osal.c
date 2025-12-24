@@ -231,7 +231,7 @@ uint8_t osal_memcmp( const void *src1, const void *src2, unsigned int len )
  *
  * @return  pointer to destination buffer
  */
-void *osal_memset( void *dest, uint8 value, int len )
+void *osal_memset( void *dest, uint8_t value, int len )
 {
   return memset( dest, value, len );
 }

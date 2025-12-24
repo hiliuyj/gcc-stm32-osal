@@ -13,7 +13,7 @@
 #include "usart.h"
 #include "led.h"
 
-uint8 Serial_TaskID;					//系统串口通信任务ID
+uint8_t Serial_TaskID;					//系统串口通信任务ID
 
 /*********************************************************************
  * LOCAL FUNCTION PROTOTYPES
@@ -23,7 +23,7 @@ uint8 Serial_TaskID;					//系统串口通信任务ID
  * FUNCTIONS
  *********************************************************************/
 //串口通信任务初始化
-void Serial_Task_Init(uint8 task_id)
+void Serial_Task_Init(uint8_t task_id)
 {
 	Serial_TaskID = task_id;
 
@@ -33,7 +33,7 @@ void Serial_Task_Init(uint8 task_id)
 }
 
 //串口通信任务事件处理
-uint16 Serial_Task_EventProcess(uint8 task_id,uint16 task_event)
+uint16_t Serial_Task_EventProcess(uint8_t task_id,uint16_t task_event)
 {
 	if ( task_event & SYS_EVENT_MSG )   	//判断系统消息事件
   	{
@@ -53,7 +53,7 @@ uint16 Serial_Task_EventProcess(uint8 task_id,uint16 task_event)
 	      	}
 
 	      	// Release the memory
-	      	osal_msg_deallocate( (uint8 *)MSGpkt );
+	      	osal_msg_deallocate( (uint8_t *)MSGpkt );
 
 	      	// Next  获取下一个消息
 	      	MSGpkt = (osal_sys_msg_t *)osal_msg_receive( task_id );

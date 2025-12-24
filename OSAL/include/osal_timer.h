@@ -4,14 +4,19 @@
 #include "type.h"
 #include "timer.h"
 
-// 动态定时器配置常量
-// 基于SysTick 24位计数器，72MHz系统时钟计算：最大定时时间约233ms
-#define TIMER_MIN_INTERVAL     1   // 最小中断间隔 1ms
-#define TIMER_MAX_INTERVAL     233  // 最大中断间隔 233ms
+typedef struct
+{
+  void   *next;
+  uint16_t timeout;           //定时时间，每过一个系统时钟会自减
+  uint16_t event_flag;        //定时事件，定时时间减完产生任务事件
+  uint8_t  task_id;           //响应的任务ID
+  uint16_t reloadTimeout;     //重装定时时间
+} osalTimerRec_t;           //任务定时器，链表结构
+
 
 extern void osalTimerInit( void );
-extern uint8_t osal_start_timerEx( uint8_t task_id, uint16_t event_id, uint16_t timeout_value );
-extern uint8_t osal_start_reload_timer( uint8_t taskID, uint16_t event_id, uint16_t timeout_value );
+extern osalTimerRec_t * osal_start_timerEx( uint8_t task_id, uint16_t event_id, uint16_t timeout_value );
+extern osalTimerRec_t * osal_start_reload_timer( uint8_t taskID, uint16_t event_id, uint16_t timeout_value );
 extern uint8_t osal_stop_timerEx( uint8_t task_id, uint16_t event_id );
 extern uint16_t osal_get_timeoutEx( uint8_t task_id, uint16_t event_id );
 extern uint8_t osal_timer_num_active( void );
