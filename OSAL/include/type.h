@@ -9,9 +9,10 @@
 #define INVALID_TASK              2
 #define INVALID_MSG_POINTER       3
 #define INVALID_EVENT_ID          4
-#define NO_TIMER_AVAIL            5
-#define TASK_NO_TASK              6
-#define MSG_BUFFER_NOT_AVAIL      7
+#define INVALID_TIMER_ID          5
+#define NO_TIMER_AVAIL            6
+#define TASK_NO_TASK              7
+#define MSG_BUFFER_NOT_AVAIL      8
 
 typedef unsigned char       BOOL;
 

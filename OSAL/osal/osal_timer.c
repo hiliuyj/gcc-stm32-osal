@@ -40,6 +40,13 @@ uint8_t   timerActive;        //标识硬件定时器是否运行
  */
 
 /*********************************************************************
+ * STATIC TIMER VARIABLES
+ */
+
+osalStaticTimer_t osal_static_timers[OSAL_MAX_STATIC_TIMERS];  // 静态定时器数组
+uint8_t osal_static_timer_count = 0;  // 已注册的静态定时器数量
+
+/*********************************************************************
  * LOCAL VARIABLES
  */
 static uint32_t osal_systemClock;   //记录系统时钟
@@ -70,11 +77,13 @@ void osal_timer_hw_setup( uint8_t turn_on );
 void osalTimerInit( void )
 {
   OSAL_TIMER_TICKINIT();    //初始化硬件定时器
-  
 
   // Initialize the system timer
   osal_timer_activate( FALSE );
   timerActive = FALSE;
+
+  // Initialize static timer system
+  osal_init_static_timers();
 
   osal_systemClock = 0;
   last_configured_interval = 0;
@@ -93,13 +102,14 @@ uint16_t osal_get_next_timeout(void)
 {
   uint16_t nextTimeout = 0;
   osalTimerRec_t *srchTimer;
+  uint8_t i;
 
   HAL_ENTER_CRITICAL_SECTION(); // Hold off interrupts.
 
-  // Head of the timer list
+  // Head of the dynamic timer list
   srchTimer = timerHead;
 
-  // Find the minimum timeout
+  // Find the minimum timeout from dynamic timers
   while ( srchTimer != NULL )
   {
     if ( srchTimer->timeout > 0 )
@@ -110,6 +120,18 @@ uint16_t osal_get_next_timeout(void)
       }
     }
     srchTimer = srchTimer->next;
+  }
+
+  // Check static timers
+  for (i = 0; i < osal_static_timer_count; i++)
+  {
+    if ( osal_static_timers[i].active && osal_static_timers[i].timeout > 0 )
+    {
+      if ( nextTimeout == 0 || osal_static_timers[i].timeout < nextTimeout )
+      {
+        nextTimeout = osal_static_timers[i].timeout;
+      }
+    }
   }
 
   HAL_EXIT_CRITICAL_SECTION(); // Re-enable interrupts.
@@ -580,6 +602,7 @@ void osalTimerUpdate( uint16_t updateTime )
 {
   osalTimerRec_t *srchTimer;
   osalTimerRec_t *prevTimer;
+  uint8_t i;
   // uint8_t needReschedule = FALSE;
 
   HAL_ENTER_CRITICAL_SECTION(); // Hold off interrupts.
@@ -587,7 +610,46 @@ void osalTimerUpdate( uint16_t updateTime )
   osal_systemClock += updateTime;
   HAL_EXIT_CRITICAL_SECTION(); // Re-enable interrupts.
 
-  // Look for open timer slot
+  // Update static timers first
+  for (i = 0; i < osal_static_timer_count; i++)
+  {
+    if ( osal_static_timers[i].active )
+    {
+      HAL_ENTER_CRITICAL_SECTION(); // Hold off interrupts.
+      
+      if (osal_static_timers[i].timeout <= updateTime)
+      {
+        osal_static_timers[i].timeout = 0;
+      }
+      else
+      {
+        osal_static_timers[i].timeout = osal_static_timers[i].timeout - updateTime;
+      }
+      
+      // Check for timeout
+      if ( osal_static_timers[i].timeout == 0 )
+      {
+        // Notify the task of a timeout
+        osal_set_event( osal_static_timers[i].task_id, osal_static_timers[i].event_flag );
+        
+        // Check for reloading
+        if ( osal_static_timers[i].reloadTimeout > 0 )
+        {
+          // Reload the timer timeout value
+          osal_static_timers[i].timeout = osal_static_timers[i].reloadTimeout;
+        }
+        else
+        {
+          // Non-reload timer, deactivate it
+          osal_static_timers[i].active = 0;
+        }
+      }
+      
+      HAL_EXIT_CRITICAL_SECTION(); // Re-enable interrupts.
+    }
+  }
+
+  // Update dynamic timers
   if ( timerHead != NULL )
   {
     // Add it to the end of the timer list
@@ -655,16 +717,38 @@ void osalTimerUpdate( uint16_t updateTime )
         osal_mem_free( freeTimer );
       }
     }
+  }
 
-    // Set the next timer interrupt
-    // if ( needReschedule )
+  // Check if any timers are still active
+  uint8_t hasActiveTimers = 0;
+  
+  // Check dynamic timers
+  if ( timerHead != NULL )
+  {
+    hasActiveTimers = 1;
+  }
+  
+  // Check static timers
+  if ( !hasActiveTimers )
+  {
+    for (i = 0; i < osal_static_timer_count; i++)
     {
-      osal_set_next_timer_interrupt();
+      if ( osal_static_timers[i].active )
+      {
+        hasActiveTimers = 1;
+        break;
+      }
     }
+  }
+
+  // Set the next timer interrupt or deactivate if no timers
+  if ( hasActiveTimers )
+  {
+    osal_set_next_timer_interrupt();
   }
   else
   {
-      osal_timer_activate( FALSE );
+    osal_timer_activate( FALSE );
   }
 }
 
@@ -692,7 +776,6 @@ uint32_t osal_GetSystemClock( void )
  *
  * @return  none
  */
-// 更新计时器
 void osal_update_timers( void )
 {
   // 中断发生时，使用上一次配置的时间间隔进行更新
@@ -704,5 +787,212 @@ void osal_update_timers( void )
   // 设置下一个硬件中断
   osal_set_next_timer_interrupt();
 }
+
+/*********************************************************************
+ * STATIC TIMER FUNCTIONS
+ *********************************************************************/
+
+/*********************************************************************
+ * @fn      osal_init_static_timers
+ *
+ * @brief   Initialize the static timer system.
+ *
+ * @param   none
+ *
+ * @return  none
+ */
+void osal_init_static_timers(void)
+{
+  uint8_t i;
+  
+  // 初始化所有静态定时器
+  for (i = 0; i < OSAL_MAX_STATIC_TIMERS; i++)
+  {
+    osal_static_timers[i].active = 0;
+    osal_static_timers[i].task_id = 0;
+    osal_static_timers[i].event_flag = 0;
+    osal_static_timers[i].timeout = 0;
+    osal_static_timers[i].reloadTimeout = 0;
+  }
+  
+  osal_static_timer_count = 0;
+}
+
+/*********************************************************************
+ * @fn      osal_register_static_timer
+ *
+ * @brief   Register a static timer with the system.
+ *
+ * @param   timer_id - timer ID (0 to OSAL_MAX_STATIC_TIMERS-1)
+ * @param   task_id - task ID to notify
+ * @param   event_flag - event flag to set
+ * @param   timeout_value - timeout value in milliseconds
+ *
+ * @return  SUCCESS or INVALID_TIMER_ID
+ */
+uint8_t osal_register_static_timer(uint8_t timer_id, uint8_t task_id, uint16_t event_flag, uint16_t timeout_value)
+{
+  if (timer_id >= OSAL_MAX_STATIC_TIMERS)
+  {
+    return INVALID_TIMER_ID;
+  }
+  
+  HAL_ENTER_CRITICAL_SECTION(); // Hold off interrupts.
+  
+  // 配置静态定时器
+  osal_static_timers[timer_id].task_id = task_id;
+  osal_static_timers[timer_id].event_flag = event_flag;
+  osal_static_timers[timer_id].timeout = timeout_value;
+  osal_static_timers[timer_id].reloadTimeout = 0;  // 默认为非重载
+  osal_static_timers[timer_id].active = 0;  // 初始为未激活
+  
+  if (osal_static_timer_count <= timer_id)
+  {
+    osal_static_timer_count = timer_id + 1;
+  }
+  
+  HAL_EXIT_CRITICAL_SECTION(); // Re-enable interrupts.
+  
+  return SUCCESS;
+}
+
+/*********************************************************************
+ * @fn      osal_start_static_timer
+ *
+ * @brief   Start a static timer.
+ *
+ * @param   timer_id - timer ID to start
+ *
+ * @return  SUCCESS or INVALID_TIMER_ID
+ */
+uint8_t osal_start_static_timer(uint8_t timer_id)
+{
+  if (timer_id >= OSAL_MAX_STATIC_TIMERS)
+  {
+    return INVALID_TIMER_ID;
+  }
+  
+  HAL_ENTER_CRITICAL_SECTION(); // Hold off interrupts.
+  
+  if (osal_static_timers[timer_id].event_flag == 0)
+  {
+    HAL_EXIT_CRITICAL_SECTION(); // Re-enable interrupts.
+    return INVALID_TIMER_ID;  // 定时器未注册
+  }
+  
+  osal_static_timers[timer_id].active = 1;
+  
+  // 如果没有其他定时器在运行，启动硬件定时器
+  if (!timerActive)
+  {
+    osal_timer_activate(TRUE);
+  }
+  
+  // 设置下一个定时器中断
+  osal_set_next_timer_interrupt();
+  
+  HAL_EXIT_CRITICAL_SECTION(); // Re-enable interrupts.
+  
+  return SUCCESS;
+}
+
+/*********************************************************************
+ * @fn      osal_stop_static_timer
+ *
+ * @brief   Stop a static timer.
+ *
+ * @param   timer_id - timer ID to stop
+ *
+ * @return  SUCCESS or INVALID_TIMER_ID
+ */
+uint8_t osal_stop_static_timer(uint8_t timer_id)
+{
+  if (timer_id >= OSAL_MAX_STATIC_TIMERS)
+  {
+    return INVALID_TIMER_ID;
+  }
+  
+  HAL_ENTER_CRITICAL_SECTION(); // Hold off interrupts.
+  
+  osal_static_timers[timer_id].active = 0;
+  
+  // 检查是否还有其他定时器在运行
+  uint8_t hasActiveTimers = 0;
+  uint8_t i;
+  
+  // 检查动态定时器
+  if (timerHead != NULL)
+  {
+    hasActiveTimers = 1;
+  }
+  
+  // 检查其他静态定时器
+  if (!hasActiveTimers)
+  {
+    for (i = 0; i < OSAL_MAX_STATIC_TIMERS; i++)
+    {
+      if (osal_static_timers[i].active)
+      {
+        hasActiveTimers = 1;
+        break;
+      }
+    }
+  }
+  
+  // 如果没有其他定时器在运行，停止硬件定时器
+  if (!hasActiveTimers)
+  {
+    osal_timer_activate(FALSE);
+  }
+  
+  HAL_EXIT_CRITICAL_SECTION(); // Re-enable interrupts.
+  
+  return SUCCESS;
+}
+
+/*********************************************************************
+ * @fn      osal_start_static_reload_timer
+ *
+ * @brief   Start a static timer with reload capability.
+ *
+ * @param   timer_id - timer ID to start
+ * @param   timeout_value - timeout value in milliseconds
+ *
+ * @return  SUCCESS or INVALID_TIMER_ID
+ */
+uint8_t osal_start_static_reload_timer(uint8_t timer_id, uint16_t timeout_value)
+{
+  if (timer_id >= OSAL_MAX_STATIC_TIMERS)
+  {
+    return INVALID_TIMER_ID;
+  }
+  
+  HAL_ENTER_CRITICAL_SECTION(); // Hold off interrupts.
+  
+  if (osal_static_timers[timer_id].event_flag == 0)
+  {
+    HAL_EXIT_CRITICAL_SECTION(); // Re-enable interrupts.
+    return INVALID_TIMER_ID;  // 定时器未注册
+  }
+  
+  // 设置重载值和启动定时器
+  osal_static_timers[timer_id].timeout = timeout_value;
+  osal_static_timers[timer_id].reloadTimeout = timeout_value;
+  osal_static_timers[timer_id].active = 1;
+  
+  // 如果没有其他定时器在运行，启动硬件定时器
+  if (!timerActive)
+  {
+    osal_timer_activate(TRUE);
+  }
+  
+  // 设置下一个定时器中断
+  osal_set_next_timer_interrupt();
+  
+  HAL_EXIT_CRITICAL_SECTION(); // Re-enable interrupts.
+  
+  return SUCCESS;
+}
+
 /*********************************************************************
 *********************************************************************/
